@@ -32,7 +32,6 @@
 TEMPLATE	= app
 #LANGUAGE        = C++
 TARGET		= gemsfit2
-VERSION         = 2.0.0
 
 CONFIG -= qt
 CONFIG += warn_on

@@ -32,8 +32,6 @@
 TEMPLATE	= app
 #LANGUAGE        = C++
 TARGET		= gem-fits
-VERSION         = 2.3.2
-# GEMS3K commit 66761a7
 
 CONFIG -= qt
 CONFIG += warn_on
@@ -141,11 +139,17 @@ else {
 
 contains(DEFINES, USE_GEMS3K_SOURCE) {
     message("USE_GEMS3K_SOURCE is defined")
-    GEMS3K_CPP     =  ../GEMS3K/GEMS3K
+    # GEMS3K sources from the GEMS3K clone next to gemsfits (not the submodule)
+    GEMS3K_CPP     =  $$PWD/../../GEMS3K/GEMS3K
+    !exists($$GEMS3K_CPP/gems3k.pri): error("GEMS3K sources not found in $$GEMS3K_CPP. Clone GEMS3K next to gemsfits.")
     GEMS3K_H       =  $$GEMS3K_CPP
     DEPENDPATH     += $$GEMS3K_H
     INCLUDEPATH    += $$GEMS3K_H
     include($$GEMS3K_CPP/gems3k.pri)
+    # GEMS3K needs the Eigen headers. EIGEN_INCLUDE overrides the default location.
+    isEmpty(EIGEN_INCLUDE): EIGEN_INCLUDE = /usr/local/include/eigen3
+    !exists($$EIGEN_INCLUDE/Eigen/QR): error("Eigen headers not found in $$EIGEN_INCLUDE. Set EIGEN_INCLUDE.")
+    INCLUDEPATH    += $$EIGEN_INCLUDE
 } else {
     message("USE_GEMS3K_SOURCE is NOT defined")
     INCLUDEPATH   += "/usr/local/include/GEMS3K"

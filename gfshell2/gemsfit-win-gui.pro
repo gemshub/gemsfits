@@ -2,7 +2,6 @@
 TEMPLATE	= app
 LANGUAGE        = C++
 TARGET		= fits_shell
-VERSION         = 2.0.0
 
 #CONFIG -= warn_on
 #CONFIG += warn_off

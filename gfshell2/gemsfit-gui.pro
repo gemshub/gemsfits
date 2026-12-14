@@ -2,7 +2,6 @@
 TEMPLATE	= app
 LANGUAGE        = C++
 TARGET		= fits_shell
-VERSION         = 2.0.0
 
 #CONFIG -= warn_on
 #CONFIG += warn_off
@@ -47,7 +46,9 @@ CHARTS_CPP   =  ./charts
 DATAMAN_CPP  =  ./dataman
 DIALOGS_CPP  =  ./dialogs
 COMMON_CPP  =  ../common
-GEMS3K_CPP   =  ../GEMS3K/GEMS3K
+# GEMS3K sources from the GEMS3K clone next to gemsfits (not the submodule)
+GEMS3K_CPP   =  $$PWD/../../GEMS3K/GEMS3K
+!exists($$GEMS3K_CPP/gems3k.pri): error("GEMS3K sources not found in $$GEMS3K_CPP. Clone GEMS3K next to gemsfits.")
 
 CHARTS_H     =  $$CHARTS_CPP
 DATAMAN_H    =  $$DATAMAN_CPP
@@ -78,6 +79,10 @@ UI_DIR        = $$MOC_DIR
 OBJECTS_DIR   = obj
 
 include($$GEMS3K_CPP/gems3k.pri)
+# GEMS3K needs the Eigen headers. EIGEN_INCLUDE overrides the default location.
+isEmpty(EIGEN_INCLUDE): EIGEN_INCLUDE = /usr/local/include/eigen3
+!exists($$EIGEN_INCLUDE/Eigen/QR): error("Eigen headers not found in $$EIGEN_INCLUDE. Set EIGEN_INCLUDE.")
+INCLUDEPATH    += $$EIGEN_INCLUDE
 include($$CHARTS_CPP/charts.pri)
 include($$DATAMAN_CPP/dataman.pri)
 include($$DIALOGS_CPP/dialogs.pri)

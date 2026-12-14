@@ -32,8 +32,6 @@
 TEMPLATE	= app
 #LANGUAGE        = C++
 TARGET		= gem-fits
-VERSION         = 2.3.2
-# GEMS3K commit 66761a7
 
 CONFIG -= qt
 CONFIG += warn_on
