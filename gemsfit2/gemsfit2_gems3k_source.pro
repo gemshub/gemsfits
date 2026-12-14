@@ -158,6 +158,18 @@ contains(DEFINES, USE_GEMS3K_SOURCE) {
 }
 
 contains(DEFINES, USE_THERMOFUN) {
-  LIBS += -lThermoFun -lChemicalFun
+  # ThermoFun and ChemicalFun: THERMOFUN_PREFIX names their install folder
+  # (qmake argument THERMOFUN_PREFIX=/path, or the environment variable THERMOFUN_PREFIX).
+  # Default: the install next to this repository (../../thermofun/install-sys), else /usr/local.
+  # Build them with the same compiler as this program (the system g++ of the Qt kit):
+  # a library built with a newer conda g++ fails to link.
+  isEmpty(THERMOFUN_PREFIX): THERMOFUN_PREFIX = $$(THERMOFUN_PREFIX)
+  isEmpty(THERMOFUN_PREFIX):exists($$PWD/../../thermofun/install-sys/lib/libThermoFun.so): THERMOFUN_PREFIX = $$PWD/../../thermofun/install-sys
+  isEmpty(THERMOFUN_PREFIX): THERMOFUN_PREFIX = /usr/local
+  message("ThermoFun from: $$THERMOFUN_PREFIX")
+  # Put these headers before /usr/local/include, which can hold an older ThermoFun
+  INCLUDEPATH = $$THERMOFUN_PREFIX/include $$INCLUDEPATH
+  LIBS += -L$$THERMOFUN_PREFIX/lib -lThermoFun -lChemicalFun
+  unix:QMAKE_LFLAGS += -Wl,-rpath,$$THERMOFUN_PREFIX/lib
 } ## end USE_THERMOFUN
 
