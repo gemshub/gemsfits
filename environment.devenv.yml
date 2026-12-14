@@ -14,7 +14,8 @@ dependencies:
   - ninja
   - 7zip  # [win]
   - zlib
-  - gems3k>=4.5.1
+  - gems3k>=5.3.2
+  - thermofun>=2.1.1
   - yaml-cpp
   - libgomp # [linux]
   - armadillo
