@@ -28,7 +28,10 @@
                          ]
                     },
                     
-# L-type PMC parameters
+# L-type PMC parameters (linked interaction parameter coefficients)
+# value = sum of (LCoef[j] x value of LICs[j]); here aq_ext_upSx[0|0] = 1 x aq_ext_upSx[7|0]
+# each name in LICs must be the IPCN of an F or S PMc entry of the same task (not of another L entry)
+# LB and UB are not used for an L entry; IV is only written to the results
                               {
                                    "IPCN" :   "aq_ext_upSx[0|0]",
                                    "PType" :   "L",

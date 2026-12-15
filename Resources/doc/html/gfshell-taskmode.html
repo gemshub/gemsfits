@@ -995,11 +995,37 @@
                 </tr>
               </tbody>
             </table>
-            <span style="font-weight: bold;">(<a href="#pmc">Example</a>)</span></td>
+            <span style="font-weight: bold;">(<a href="#pmc">Example</a>)</span><br>
+            For an <span style="font-family: Courier New,Courier,monospace;">"L"</span>
+            entry, add these keys:
+            <table style="width: 100%" border="1">
+              <tbody>
+                <tr>
+                  <td><span style="font-family: Courier New,Courier,monospace;">"LICs"</span></td>
+                  <td><span style="font-family: Courier New,Courier,monospace;">"LinkedIndependentComponents"</span></td>
+                  <td>list [ ] of the <span style="font-family: Courier New,Courier,monospace;">"IPCN"</span>
+                    names of the linked interaction parameter coefficients. Each
+                    one must be an <span style="font-family: Courier New,Courier,monospace;">"F"</span>
+                    or <span style="font-family: Courier New,Courier,monospace;">"S"</span>
+                    entry of the same task.</td>
+                </tr>
+                <tr>
+                  <td><span style="font-family: Courier New,Courier,monospace;">"LCoef"</span></td>
+                  <td><span style="font-family: Courier New,Courier,monospace;">"LinkCoefficients"</span></td>
+                  <td>list [ ] of link coefficients, in the order of
+                    <span style="font-family: Courier New,Courier,monospace;">"LICs"</span></td>
+                </tr>
+              </tbody>
+            </table>
+            (<a href="#pmc_l">Example</a>)</td>
           <td><span style="font-family: Courier New,Courier,monospace; font-weight: bold;">"S"</span>
             - set (default)<br>
             <span style="font-family: Courier New,Courier,monospace; font-weight: bold;">"F"</span>
-            - free</td>
+            - free<br>
+            <span style="font-family: Courier New,Courier,monospace; font-weight: bold;">"L"</span>
+            - linked: value = sum of (<span style="font-family: Courier New,Courier,monospace;">"LCoef"</span>
+            x value of the <span style="font-family: Courier New,Courier,monospace;">"LICs"</span>
+            parameter)</td>
         </tr>
         <tr>
           <td><span style="font-family: Courier New,Courier,monospace;"><span style="font-weight: bold;">"DMc"</span></span></td>
@@ -1223,6 +1249,61 @@
       and <span style="font-family: Courier New,Courier,monospace;">"LB"</span>
       entries were added. <span style="font-weight: bold;"><br>
       </span></p>
+    <p><span style="font-weight: bold;"><a id="pmc_l" name="pmc_l"></a>An example
+        for linking Interaction Parameters (L)</span></p>
+    <pre style="font-family: Courier New,Courier,monospace;">"ParToOpt": [
+    ...{
+        "EPH": "CASH+",
+        ..."PMc": [
+            ...
+            {
+                "IPCs": [
+                    {
+                        "IPCN": "CASH+[1|0]",
+                        "PType": "F",
+                        "IV": -19068,
+                        "LB": -34068,
+                        "UB": -4068
+                    },
+                    ...
+                ]
+            },
+            ...
+            {
+                "IPCs": [
+                    {
+                        "IPCN": "CASH+[10|0]",
+                        "PType": "L",
+                        "IV": 0,
+                        "LICs": [ "CASH+[1|0]" ],
+                        "LCoef": [ 1 ]
+                    },
+                    ...
+                ]
+            }
+        ]
+    },
+    ...</pre>
+    <p>#The interaction parameter <span style="font-family: Courier New,Courier,monospace;">"CASH+[10|0]"</span>
+      is linked to the free parameter <span style="font-family: Courier New,Courier,monospace;">"CASH+[1|0]"</span>.
+      At each step of the fit it gets the value 1 x <span style="font-family: Courier New,Courier,monospace;">"CASH+[1|0]"</span>,
+      so the two parameters stay equal. With more names in
+      <span style="font-family: Courier New,Courier,monospace;">"LICs"</span>,
+      the value is the sum of the products, e.g.
+      <span style="font-family: Courier New,Courier,monospace;">"LICs": [ "P[0|0]", "P[1|0]" ], "LCoef": [ 0.5, 0.5 ]</span>
+      gives the mean of the two parameters.</p>
+    <p>#Rules: the linked names must be the <span style="font-family: Courier New,Courier,monospace;">"IPCN"</span>
+      of <span style="font-family: Courier New,Courier,monospace;">"F"</span>
+      or <span style="font-family: Courier New,Courier,monospace;">"S"</span>
+      entries of the same task (in any phase). A link to an unknown name or to
+      another <span style="font-family: Courier New,Courier,monospace;">"L"</span>
+      entry stops the program with an error message. An
+      <span style="font-family: Courier New,Courier,monospace;">"L"</span> entry
+      needs no <span style="font-family: Courier New,Courier,monospace;">"LB"</span>
+      and <span style="font-family: Courier New,Courier,monospace;">"UB"</span>;
+      its <span style="font-family: Courier New,Courier,monospace;">"IV"</span>
+      is only written to the results. The linked value is shown in the results
+      with the type <span style="font-family: Courier New,Courier,monospace;">"L"</span>.</p>
     <p><span style="font-weight: bold;"></span></p>
     <hr>
     <h3><span style="font-weight: bold;"><a id="NFunParToOpt" name="NFunParToOpt"></a>e.
@@ -1303,7 +1384,7 @@
               <tbody>
                 <tr>
                   <td><span style="font-family: Courier New,Courier,monospace;">"LICs"</span></td>
-                  <td><span style="font-family: Courier New,Courier,monospace;">"LinkedIndependentCoefficients"</span></td>
+                  <td><span style="font-family: Courier New,Courier,monospace;">"LinkedIndependentComponents"</span></td>
                   <td>list [ ] of linked elements name<br>
                   </td>
                 </tr>
