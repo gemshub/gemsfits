@@ -588,12 +588,25 @@ Opt_PMc::Opt_PMc(std::vector<std::string> data, double OptBoundPrc, unsigned &p)
             Pval_to_optL (p, object, optLP.back().get());
             Pindexes[optLP.back()->Pname]=i;
             p++;
-           //std::cout << "There is no option at this point to have a PMc parameter as L-Type (linked)! "<<std::endl;
-           exit(1);
         }
         else {
             std::cout << "Parameter " << iIPCN << " (IP) has unknown type " << iPType << " defined! "<<std::endl;
             exit(1);
+        }
+    }
+
+    // An L parameter can link only to F or S parameters of this list
+    for (const auto& lp : optLP) {
+        for (const auto& name : lp->L_param) {
+            bool isLinked = false;
+            for (const auto& other : optLP)
+                if (other->Pname == name)
+                    isLinked = true;
+            if (Pindexes.find(name) == Pindexes.end() || isLinked) {
+                std::cout << "ERROR: L-type parameter " << lp->Pname << " (IP) links to " << name
+                          << ", which is not an F or S parameter (IPCN) of the task!" << std::endl;
+                exit(1);
+            }
         }
     }
 }
@@ -633,16 +646,18 @@ return 1;
 long int Opt_PMc::Adjust_Lparam(TNode *node, int )
 {
     // it does not loop if there are no optLP
+    // value = sum of (coefficient x value of the linked parameter)
     for (unsigned int i=0; i <optLP.size(); ++i )
     {
+        double nparam = 0.0;
         for (unsigned int j=0; j < optLP[i]->L_param.size(); ++j )
         {
             double lparam = 0.0;
             node->Get_PMc(lparam, Pindexes[optLP[i]->L_param[j]]);
-            double nparam = lparam*optLP[i]->L_param_coef[j];
-            node->Set_PMc(nparam, optLP[i]->Pndx);
-            optLP[i]->opt = nparam;
+            nparam += lparam*optLP[i]->L_param_coef[j];
         }
+        node->Set_PMc(nparam, optLP[i]->Pndx);
+        optLP[i]->opt = nparam;
     }
     return 1;
 }
