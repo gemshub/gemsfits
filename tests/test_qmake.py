@@ -4,6 +4,7 @@ Set QMAKE to the path of qmake, or have qmake6 or qmake in PATH.
 """
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -60,6 +61,19 @@ class QmakeTest(unittest.TestCase):
         (self.root / "other" / "deps").mkdir()
         (self.build / "link").symlink_to(self.root / "other" / "sub")
         self.check(self.root / "other" / "deps", "THERMOFUN_PREFIX=link/../deps")
+
+    def test_spaces_in_the_folder(self):
+        folder = self.root / "two  spaces"
+        folder.mkdir()
+        (self.build / "link").symlink_to(folder)
+        for project in PROJECTS:
+            with self.subTest(project=project):
+                self.assertEqual(self.thermofun_folder(project, "THERMOFUN_PREFIX=link"), str(folder))
+                flags = [line for file in self.build.glob("Makefile*") for line in file.read_text().splitlines()
+                         if line.startswith("LFLAGS")]
+                self.assertTrue(flags)
+                for line in flags:
+                    self.assertIn(f"-Wl,-rpath,{folder}/lib", shlex.split(line))
 
     def test_library_next_to_the_repository(self):
         install = self.root / "thermofun" / "install-sys"

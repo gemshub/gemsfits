@@ -123,13 +123,13 @@ contains(DEFINES, USE_THERMOFUN) {
   isEmpty(THERMOFUN_PREFIX): THERMOFUN_PREFIX = /usr/local
   # A relative path starts at the build folder. The rpath must not depend on the folder the program starts from.
   # The shell follows symbolic links in the path; absolute_path alone does not.
-  unix: THERMOFUN_REAL = $$system(cd $$shell_quote($$OUT_PWD) && CDPATH= cd -P $$shell_quote($$THERMOFUN_PREFIX) 2>/dev/null && pwd -P)
+  unix: THERMOFUN_REAL = $$system(cd $$shell_quote($$OUT_PWD) && CDPATH= cd -P $$shell_quote($$THERMOFUN_PREFIX) 2>/dev/null && pwd -P, lines)
   !isEmpty(THERMOFUN_REAL): THERMOFUN_PREFIX = $$THERMOFUN_REAL
   THERMOFUN_PREFIX = $$absolute_path($$THERMOFUN_PREFIX, $$OUT_PWD)
   message("ThermoFun from: $$THERMOFUN_PREFIX")
   # Put these headers before /usr/local/include, which can hold an older ThermoFun
   INCLUDEPATH = $$THERMOFUN_PREFIX/include $$INCLUDEPATH
   LIBS += -L$$THERMOFUN_PREFIX/lib -lThermoFun -lChemicalFun
-  unix:QMAKE_LFLAGS += -Wl,-rpath,$$THERMOFUN_PREFIX/lib
+  unix:QMAKE_LFLAGS += "-Wl,-rpath,$$shell_quote($$THERMOFUN_PREFIX/lib)"
 } ## end USE_THERMOFUN
 
