@@ -411,17 +411,17 @@ long int Opt_G0::Adjust_Fparam(TNode *node, int Pndx, double Pval)
 {
     double new_G0=Pval;
     double new_GTP=0.0;
-    double delta_G0old_G0new;
+    double delta_G0;
     int species_index = Pndx;
 
     try
     {
-        delta_G0old_G0new = fabs(node->DC_G0(species_index, 1e+05, 298.15, false)) - fabs(new_G0);
+        delta_G0 = new_G0 - node->DC_G0(species_index, 1e+05, 298.15, false);
 
         // going trough all TP pairs
         for (unsigned int j=0; j<TP_pairs[0].size(); ++j)
         {
-            new_GTP = delta_G0old_G0new + node->DC_G0(species_index, TP_pairs[1][j]*100000, TP_pairs[0][j]+273.15, false);
+            new_GTP = delta_G0 + node->DC_G0(species_index, TP_pairs[1][j]*100000, TP_pairs[0][j]+273.15, false);
             // Set the new G0 in GEMS
             node->Set_DC_G0(species_index, TP_pairs[1][j]*100000, TP_pairs[0][j]+273.15, new_GTP);
         }
