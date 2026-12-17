@@ -32,8 +32,6 @@
 TEMPLATE	= app
 #LANGUAGE        = C++
 TARGET		= gem-fits
-VERSION         = 2.3.2
-# GEMS3K commit 66761a7
 
 CONFIG -= qt
 CONFIG += warn_on
@@ -141,11 +139,17 @@ else {
 
 contains(DEFINES, USE_GEMS3K_SOURCE) {
     message("USE_GEMS3K_SOURCE is defined")
-    GEMS3K_CPP     =  ../GEMS3K/GEMS3K
+    # GEMS3K sources from the GEMS3K clone next to gemsfits (not the submodule)
+    GEMS3K_CPP     =  $$PWD/../../GEMS3K/GEMS3K
+    !exists($$GEMS3K_CPP/gems3k.pri): error("GEMS3K sources not found in $$GEMS3K_CPP. Clone GEMS3K next to gemsfits.")
     GEMS3K_H       =  $$GEMS3K_CPP
     DEPENDPATH     += $$GEMS3K_H
     INCLUDEPATH    += $$GEMS3K_H
     include($$GEMS3K_CPP/gems3k.pri)
+    # GEMS3K needs the Eigen headers. EIGEN_INCLUDE overrides the default location.
+    isEmpty(EIGEN_INCLUDE): EIGEN_INCLUDE = /usr/local/include/eigen3
+    !exists($$EIGEN_INCLUDE/Eigen/QR): error("Eigen headers not found in $$EIGEN_INCLUDE. Set EIGEN_INCLUDE.")
+    INCLUDEPATH    += $$EIGEN_INCLUDE
 } else {
     message("USE_GEMS3K_SOURCE is NOT defined")
     INCLUDEPATH   += "/usr/local/include/GEMS3K"
@@ -154,6 +158,25 @@ contains(DEFINES, USE_GEMS3K_SOURCE) {
 }
 
 contains(DEFINES, USE_THERMOFUN) {
-  LIBS += -lThermoFun -lChemicalFun
+  # ThermoFun and ChemicalFun: THERMOFUN_PREFIX names their install folder
+  # (qmake argument THERMOFUN_PREFIX=/path, or the environment variable THERMOFUN_PREFIX).
+  # Default: the install next to this repository (../../thermofun/install-sys), else /usr/local.
+  # Build them with the same compiler as this program (the system g++ of the Qt kit):
+  # a library built with a newer conda g++ fails to link.
+  isEmpty(THERMOFUN_PREFIX): THERMOFUN_PREFIX = $$(THERMOFUN_PREFIX)
+  THERMOFUN_LIB = libThermoFun.so
+  macx: THERMOFUN_LIB = libThermoFun.dylib
+  isEmpty(THERMOFUN_PREFIX):exists($$PWD/../../thermofun/install-sys/lib/$$THERMOFUN_LIB): THERMOFUN_PREFIX = $$PWD/../../thermofun/install-sys
+  isEmpty(THERMOFUN_PREFIX): THERMOFUN_PREFIX = /usr/local
+  # A relative path starts at the build folder. The rpath must not depend on the folder the program starts from.
+  # The shell follows symbolic links in the path; absolute_path alone does not.
+  unix: THERMOFUN_REAL = $$system(cd $$shell_quote($$OUT_PWD) && CDPATH= cd -P $$shell_quote($$THERMOFUN_PREFIX) 2>/dev/null && pwd -P, lines)
+  !isEmpty(THERMOFUN_REAL): THERMOFUN_PREFIX = $$THERMOFUN_REAL
+  THERMOFUN_PREFIX = $$absolute_path($$THERMOFUN_PREFIX, $$OUT_PWD)
+  message("ThermoFun from: $$THERMOFUN_PREFIX")
+  # Put these headers before /usr/local/include, which can hold an older ThermoFun
+  INCLUDEPATH = $$THERMOFUN_PREFIX/include $$INCLUDEPATH
+  LIBS += -L$$THERMOFUN_PREFIX/lib -lThermoFun -lChemicalFun
+  unix:QMAKE_LFLAGS += "-Wl,-rpath,$$shell_quote($$THERMOFUN_PREFIX/lib)"
 } ## end USE_THERMOFUN
 

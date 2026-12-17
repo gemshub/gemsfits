@@ -32,7 +32,6 @@
 TEMPLATE	= app
 #LANGUAGE        = C++
 TARGET		= gemsfit2
-VERSION         = 2.2.2
 
 
 DEFINES         += IPMGEMPLUGIN

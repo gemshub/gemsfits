@@ -22,6 +22,7 @@
 //-------------------------------------------------------------------
 //
 
+#include <algorithm>
 #include <sstream>
 #include "muParser.h"
 #include "keywords.h"
@@ -410,17 +411,17 @@ long int Opt_G0::Adjust_Fparam(TNode *node, int Pndx, double Pval)
 {
     double new_G0=Pval;
     double new_GTP=0.0;
-    double delta_G0old_G0new;
+    double delta_G0;
     int species_index = Pndx;
 
     try
     {
-        delta_G0old_G0new = fabs(node->DC_G0(species_index, 1e+05, 298.15, false)) - fabs(new_G0);
+        delta_G0 = new_G0 - node->DC_G0(species_index, 1e+05, 298.15, false);
 
         // going trough all TP pairs
         for (unsigned int j=0; j<TP_pairs[0].size(); ++j)
         {
-            new_GTP = delta_G0old_G0new + node->DC_G0(species_index, TP_pairs[1][j]*100000, TP_pairs[0][j]+273.15, false);
+            new_GTP = delta_G0 + node->DC_G0(species_index, TP_pairs[1][j]*100000, TP_pairs[0][j]+273.15, false);
             // Set the new G0 in GEMS
             node->Set_DC_G0(species_index, TP_pairs[1][j]*100000, TP_pairs[0][j]+273.15, new_GTP);
         }
@@ -588,14 +589,60 @@ Opt_PMc::Opt_PMc(std::vector<std::string> data, double OptBoundPrc, unsigned &p)
             Pval_to_optL (p, object, optLP.back().get());
             Pindexes[optLP.back()->Pname]=i;
             p++;
-           //std::cout << "There is no option at this point to have a PMc parameter as L-Type (linked)! "<<std::endl;
-           exit(1);
         }
         else {
             std::cout << "Parameter " << iIPCN << " (IP) has unknown type " << iPType << " defined! "<<std::endl;
             exit(1);
         }
     }
+
+    // An L parameter can link only to F or S parameters of this list
+    for (const auto& lp : optLP) {
+        for (const auto& name : lp->L_param) {
+            bool isLinked = false;
+            for (const auto& other : optLP)
+                if (other->Pname == name)
+                    isLinked = true;
+            if (Pindexes.find(name) == Pindexes.end() || isLinked) {
+                std::cout << "ERROR: L-type parameter " << lp->Pname << " (IP) links to " << name
+                          << ", which is not an F or S parameter (IPCN) of the task!" << std::endl;
+                exit(1);
+            }
+            lp->L_param_ind.push_back(Pindexes[name]);
+        }
+    }
+}
+
+// Checks that each entry is at the position of the coefficient that it names.
+// Values are written by position, so a list with missing or moved entries changes other coefficients.
+// A name that is not a coefficient of the system is a free label and is not checked.
+long int Opt_PMc::SetIndex_param(TNode *node)
+{
+    std::vector<std::string> names; // all coefficients of the system, in the order of PMc
+    const long int *LsMod = node->Get_LsMod();
+    for (long int k = 0; k < node->pCSD()->nPS; k++)
+        for (long int row = 0; row < LsMod[3*k]; row++)
+            for (long int coef = 0; coef < LsMod[3*k+2]; coef++)
+                names.push_back(node->xCH_to_PH_name(k) + "[" + std::to_string(row) + "|" + std::to_string(coef) + "]");
+
+    auto check = [&names](const parameter& par)
+    {
+        const auto ndx = static_cast<size_t>(par.Pndx);
+        if (ndx >= names.size()) {
+            std::cout << "ERROR: the task has more interaction parameters (PMc) than the GEMS3K system ("
+                      << names.size() << "): " << par.Pname << std::endl;
+            exit(1);
+        }
+        if (names[ndx] != par.Pname && std::find(names.begin(), names.end(), par.Pname) != names.end()) {
+            std::cout << "ERROR: interaction parameter " << par.Pname << " (PMc) is at the position of " << names[ndx]
+                      << ". List all PMc coefficients of the system, in the order of the task template!" << std::endl;
+            exit(1);
+        }
+    };
+    for (const auto& par : optFP) check(*par);
+    for (const auto& par : optSP) check(*par);
+    for (const auto& par : optLP) check(*par);
+    return 1;
 }
 
 long int Opt_PMc::Adjust_param(TNode *node, std::vector<double> opt)
@@ -627,24 +674,33 @@ long int Opt_PMc::Adjust_Sparam(TNode *node)
     {
         Adjust_Fparam(node, optSP[i]->Pndx, optSP[i]->opt);
     }
+    // a task with only nested functions does not call Adjust_param
+    Adjust_Lparam(node, 0);
 return 1;
 }
 
 long int Opt_PMc::Adjust_Lparam(TNode *node, int )
 {
     // it does not loop if there are no optLP
+    // value = sum of (coefficient x value of the linked parameter)
     for (unsigned int i=0; i <optLP.size(); ++i )
     {
+        double nparam = 0.0;
         for (unsigned int j=0; j < optLP[i]->L_param.size(); ++j )
         {
             double lparam = 0.0;
-            node->Get_PMc(lparam, Pindexes[optLP[i]->L_param[j]]);
-            double nparam = lparam*optLP[i]->L_param_coef[j];
-            node->Set_PMc(nparam, optLP[i]->Pndx);
-            optLP[i]->opt = nparam;
+            node->Get_PMc(lparam, optLP[i]->L_param_ind[j]);
+            nparam += lparam*optLP[i]->L_param_coef[j];
         }
+        node->Set_PMc(nparam, optLP[i]->Pndx);
     }
     return 1;
+}
+
+void Opt_PMc::Keep_Lparam(TNode *node)
+{
+    for (auto& lp : optLP)
+        node->Get_PMc(lp->opt, lp->Pndx);
 }
 
 

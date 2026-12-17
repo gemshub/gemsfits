@@ -176,7 +176,7 @@ void optimization::OptParameterCreate ()
         // PMc
         if (outPMc.size() > 0) {
             Opt_PMc* myPT = new Opt_PMc(outPMc, OptBoundPerc, p);
-//            myPT->SetIndex_param(node);
+            myPT->SetIndex_param(node.get());
             myOPT = (Opt_PMc*)myPT;
         }
         if(myOPT) { optParam.push_back( std::shared_ptr<OptParameter>(myOPT) ); myOPT = 0; };

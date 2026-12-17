@@ -190,6 +190,8 @@ void TGfitTask::run_optim()
     {
         if (Opti->h_optNF) // if nested function
         {
+            // CHECK NESTED pH to use acid or base
+            nestedpH ();
             std::string old = Tfun->type;               // storing the old type of target function
             Tfun->type = "abs_dif";                // seeting the target function to simple abslute difference
             nestedfun(this);                             // optimizing the nested functions
@@ -735,24 +737,9 @@ void TGfitTask::setnodes()
             // major salts interation parameters
             if (sMod.compare(0,1,"H") == 0)
             {
-                for (size_t p = 0; p <experiments[n]->expphases.size(); p++)
-                {
-                    if (experiments[n]->expphases[p]->phactmod.isActMod)
-                    {
+                for (const auto& phase : experiments[n]->expphases)
+                    if (phase->phactmod.isActMod)
                         isSetActMod = true;
-                        // setting activity model paramters
-                        if (experiments[n]->expphases[p]->phactmod.b_gamma !=-1.0)
-                            NodT[n]->Set_PMc(experiments[n]->expphases[p]->phactmod.b_gamma, 0 );
-                        if (experiments[n]->expphases[p]->phactmod.a0 !=-1.0)
-                            NodT[n]->Set_PMc(experiments[n]->expphases[p]->phactmod.a0, 1 );
-                        if (experiments[n]->expphases[p]->phactmod.gammaN !=-1.0)
-                            NodT[n]->Set_PMc(experiments[n]->expphases[p]->phactmod.gammaN, 2 );
-                        if (experiments[n]->expphases[p]->phactmod.gammaW !=-1.0)
-                            NodT[n]->Set_PMc(experiments[n]->expphases[p]->phactmod.gammaW, 3 );
-                        if (experiments[n]->expphases[p]->phactmod.b_gammaT !="")
-                            NodT[n]->Set_PMc(get_b_gammaT(experiments[n]->expphases[p]->phactmod.b_gammaT), 4 );
-                    }
-                }
 
                 if (!isSetActMod) {
                     if (majorsalt == "NaCl")   {
@@ -791,6 +778,12 @@ void TGfitTask::setnodes()
                 NodT[n]->Set_PMc(1, 4 );
             }*/
                 }
+
+                // Linked parameters use the values of the major salt
+                for (auto& param : Opti->optParam)
+                    if (param->Get_optType() == "PMc")
+                        param->Adjust_Lparam(NodT[n].get(), 0);
+                set_activity_model(n);
             }
         }
 
@@ -1025,6 +1018,49 @@ void TGfitTask::setnodes()
         NodT[n]->Set_P(100000 * experiments[n]->sP);
     }
 
+    for (auto& param : Opti->optParam)
+        param->Keep_Lparam(NodT[0].get());
+}
+
+// Sets the activity model values that are given with the experiment.
+// They replace fitted, linked and fixed interaction parameters. Linked parameters follow them.
+void TGfitTask::set_activity_model(int n)
+{
+    TNode* node = NodT[n].get();
+    std::string sMod;
+    node->Get_sMod(0, sMod);
+    if (sMod.compare(0,1,"H") != 0) // HKF models only
+        return;
+
+    auto setValues = [&]()
+    {
+        bool isSet = false;
+        for (const auto& phase : experiments[n]->expphases)
+        {
+            const auto& model = phase->phactmod;
+            if (!model.isActMod)
+                continue;
+            isSet = true;
+            if (model.b_gamma != -1.0)
+                node->Set_PMc(model.b_gamma, 0);
+            if (model.a0 != -1.0)
+                node->Set_PMc(model.a0, 1);
+            if (model.gammaN != -1.0)
+                node->Set_PMc(model.gammaN, 2);
+            if (model.gammaW != -1.0)
+                node->Set_PMc(model.gammaW, 3);
+            if (model.b_gammaT != "")
+                node->Set_PMc(get_b_gammaT(model.b_gammaT), 4);
+        }
+        return isSet;
+    };
+
+    if (!setValues())
+        return;
+    for (auto& param : Opti->optParam)
+        if (param->Get_optType() == "PMc")
+            param->Adjust_Lparam(node, 0);
+    setValues(); // a linked parameter can be at the same place
 }
 
 void TGfitTask::get_DataLogK()

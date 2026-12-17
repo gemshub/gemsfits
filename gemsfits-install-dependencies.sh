@@ -30,7 +30,9 @@ sudo rm -f  /usr/local/lib/libChemicalFun.$EXTN
 sudo rm -f  /usr/local/lib/libThermoFun.$EXTN
 sudo rm -f  /usr/local/lib/libGEMS3K.$EXTN
 
-BRANCH_TFUN=master
+# ThermoFun and ChemicalFun releases to build
+BRANCH_TFUN=v2.1.1
+BRANCH_CHEMFUN=v0.1.13
 BRANCH_GEMS3K=master
 
 BUILD_TYPE=Release
@@ -214,7 +216,7 @@ test -f /usr/local/lib/libChemicalFun.$EXTN || {
         # Building thermofun library
         mkdir -p ~/code && \
         cd ~/code && \
-        git clone https://github.com/thermohub/chemicalfun.git -b $BRANCH_TFUN  && \
+        git clone https://github.com/thermohub/chemicalfun.git -b $BRANCH_CHEMFUN  && \
         cd chemicalfun && \
         mkdir -p build && \
         cd build && \
@@ -240,7 +242,7 @@ test -f /usr/local/lib/libThermoFun.$EXTN || {
         cd thermofun && \
         mkdir -p build && \
         cd build && \
-        cmake .. -DCMAKE_CXX_FLAGS=-fPIC -DCMAKE_BUILD_TYPE=Release && \
+        cmake .. -DCMAKE_CXX_FLAGS=-fPIC -DCMAKE_BUILD_TYPE=Release -DTFUN_BUILD_PYTHON=OFF && \
         make -j $threads && \
         sudo make install
 

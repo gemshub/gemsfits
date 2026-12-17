@@ -137,6 +137,9 @@ public:
 
     void nestedpH();
 
+    /// Sets the activity model values given with experiment n; they replace fitted and linked parameters
+    void set_activity_model( int n );
+
     std::shared_ptr<optimization> Opti; ///< pointer to optimization
 
     void test();
