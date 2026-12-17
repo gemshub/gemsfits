@@ -175,6 +175,11 @@ class OptParameter
             return 0;
         };
 
+        /// Keeps the values of the L-type parameters of a node for the output.
+        /// Call it outside of parallel loops: it writes data shared by all nodes.
+        virtual void Keep_Lparam(TNode */*node*/)
+        { };
+
         virtual long int SetIndex_param(TNode */*node*/)
         {
             return 0;
@@ -385,6 +390,10 @@ class Opt_PMc : public OptParameter
     Opt_PMc (std::vector<std::string> data, double OptBoundPrc, unsigned &p );
     /// Destructor
     virtual ~Opt_PMc();
+
+    long int SetIndex_param(TNode *node);
+
+    void Keep_Lparam(TNode *node);
 
     long int Adjust_param(TNode *node, std::vector<double> opt);
 

@@ -886,4 +886,7 @@ void TGfitTask::set_fixed_parameters()
         for (int n=0; n<NodT.size(); n++  )
             for (int e = 0; e <Opti->optParam.size(); e++)
                 Opti->optParam[e]->Adjust_Sparam(NodT[n].get());
+
+    for (auto& param : Opti->optParam)
+        param->Keep_Lparam(NodT[0].get());
 }
