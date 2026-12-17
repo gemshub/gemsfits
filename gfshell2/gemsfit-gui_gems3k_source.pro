@@ -119,6 +119,8 @@ contains(DEFINES, USE_THERMOFUN) {
   isEmpty(THERMOFUN_PREFIX): THERMOFUN_PREFIX = $$(THERMOFUN_PREFIX)
   isEmpty(THERMOFUN_PREFIX):exists($$PWD/../../thermofun/install-sys/lib/libThermoFun.so): THERMOFUN_PREFIX = $$PWD/../../thermofun/install-sys
   isEmpty(THERMOFUN_PREFIX): THERMOFUN_PREFIX = /usr/local
+  # A relative path starts at the build folder. The rpath must not depend on the folder the program starts from.
+  THERMOFUN_PREFIX = $$absolute_path($$THERMOFUN_PREFIX, $$OUT_PWD)
   message("ThermoFun from: $$THERMOFUN_PREFIX")
   # Put these headers before /usr/local/include, which can hold an older ThermoFun
   INCLUDEPATH = $$THERMOFUN_PREFIX/include $$INCLUDEPATH
