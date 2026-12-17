@@ -221,5 +221,9 @@ if(BUILD_TOOLS)
    add_subdirectory(tools)
 endif()
 
+# Tests: run "ctest" in the build folder
+enable_testing()
+add_subdirectory(tests)
+
 include(CPack) #should be last command
 #cmake .. -DCMAKE_PREFIX_PATH=/home/sveta/Qt/6.5.0/gcc_64
