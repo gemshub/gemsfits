@@ -106,9 +106,14 @@ contains(DEFINES, USE_THERMOFUN) {
   # Build them with the same compiler as this program (the system g++ of the Qt kit):
   # a library built with a newer conda g++ fails to link.
   isEmpty(THERMOFUN_PREFIX): THERMOFUN_PREFIX = $$(THERMOFUN_PREFIX)
-  isEmpty(THERMOFUN_PREFIX):exists($$PWD/../../thermofun/install-sys/lib/libThermoFun.so): THERMOFUN_PREFIX = $$PWD/../../thermofun/install-sys
+  THERMOFUN_LIB = libThermoFun.so
+  macx: THERMOFUN_LIB = libThermoFun.dylib
+  isEmpty(THERMOFUN_PREFIX):exists($$PWD/../../thermofun/install-sys/lib/$$THERMOFUN_LIB): THERMOFUN_PREFIX = $$PWD/../../thermofun/install-sys
   isEmpty(THERMOFUN_PREFIX): THERMOFUN_PREFIX = /usr/local
   # A relative path starts at the build folder. The rpath must not depend on the folder the program starts from.
+  # The shell follows symbolic links in the path; absolute_path alone does not.
+  unix: THERMOFUN_REAL = $$system(cd $$shell_quote($$OUT_PWD) && CDPATH= cd -P $$shell_quote($$THERMOFUN_PREFIX) 2>/dev/null && pwd -P)
+  !isEmpty(THERMOFUN_REAL): THERMOFUN_PREFIX = $$THERMOFUN_REAL
   THERMOFUN_PREFIX = $$absolute_path($$THERMOFUN_PREFIX, $$OUT_PWD)
   message("ThermoFun from: $$THERMOFUN_PREFIX")
   # Put these headers before /usr/local/include, which can hold an older ThermoFun
