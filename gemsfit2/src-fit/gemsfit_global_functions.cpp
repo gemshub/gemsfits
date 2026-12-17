@@ -137,6 +137,7 @@ void gems3k_wrap( double &residuals_sys, const std::vector<double> &opt, TGfitTa
         {
             sys->Opti->optParam[e]->Adjust_param(sys->NodT[i].get(), opt);
         }
+        sys->set_activity_model(i);
         //std::cout<<"adjusting parameters for: "<< i+1 <<" sample "<< sys->experiments[i]->sample << std::endl;
     }
     for (auto& param : sys->Opti->optParam)
@@ -397,6 +398,7 @@ void tsolmod_wrap( double &residual, const std::vector<double> &opt, TGfitTask *
         {
             sys->Opti->optParam[e]->Adjust_param(sys->NodT[i].get(), opt);
         }
+        sys->set_activity_model(i);
     }
     for (auto& param : sys->Opti->optParam)
         param->Keep_Lparam(sys->NodT[0].get());

@@ -1,9 +1,11 @@
 """Tests of the gem-fits program. Each test runs a changed copy of the Aqueous-Al example.
 
-Set GEMFITS to the path of the gem-fits program.
+Set GEMFITS to the path of the gem-fits program. The tests that change the experiments also need
+EJDB_RECORDS, the path of the ejdb_records program of this folder.
 """
 import csv
 import json
+import math
 import os
 import shutil
 import subprocess
@@ -15,6 +17,7 @@ REPO = Path(__file__).resolve().parents[1]
 PROJECT = REPO / "Resources" / "projects" / "Aqueous-Al"
 TASK = "002Run-Test-fit.json"
 GEMFITS = os.environ.get("GEMFITS", "")
+EJDB_RECORDS = os.environ.get("EJDB_RECORDS", "")
 
 
 def read_csv(path):
@@ -45,8 +48,13 @@ def evaluate_once(task):
     task["OptSet"]["MaxLoops"] = 1
 
 
+def nested_with_titration(task):
+    """No OFUN. NaOH or HCl is added until each sample has its measured pH."""
+    del task["DataTarget"]["OFUN"]
+
+
 def nested_only(task):
-    """No OFUN. The amount of HCl is adjusted to the measured pH of each sample."""
+    """No OFUN and no choice of acid or base: the amount of HCl is adjusted to the measured pH of each sample."""
     del task["DataTarget"]["OFUN"]
     nfun = task["DataTarget"]["NFUN"][0]
     del nfun["Tformula"], nfun["Telem"]
@@ -57,6 +65,29 @@ def nested_only(task):
 
 @unittest.skipUnless(GEMFITS, "GEMFITS is not set")
 class GemFitsTest(unittest.TestCase):
+
+    activity_model = None  # values that are added to the aqueous phase of all experiments
+
+    def add_activity_model(self, project):
+        """Writes a database that has the activity model values in each experiment."""
+        db = project / "EJDB" / "bhm"
+        text = subprocess.run([EJDB_RECORDS, "dump", str(db), "experiments"], check=True, text=True,
+                              stdout=subprocess.PIPE).stdout
+        decoder, records, start = json.JSONDecoder(strict=False), [], 0
+        while text[start:].strip():
+            start += len(text[start:]) - len(text[start:].lstrip())
+            record, start = decoder.raw_decode(text, start)
+            records.append(record)
+        self.assertGreater(len(records), 50)
+        for record in records:
+            record.pop("_id", None)
+            phases = [p for p in record["expphases"] if p["phase"] == "aq_gen"]
+            self.assertEqual(len(phases), 1)
+            phases[0]["activity_model"] = self.activity_model
+        new = project / "EJDB" / "changed"
+        subprocess.run([EJDB_RECORDS, "put", str(new), "experiments"], check=True, text=True,
+                       input="".join(json.dumps(r) + "\n" for r in records))
+        return "../EJDB/changed"
 
     def run_task(self, change):
         """Runs a copy of the example with the changes; returns the exit code, the screen text and the output folder."""
@@ -69,6 +100,8 @@ class GemFitsTest(unittest.TestCase):
         (work / "output").mkdir()
         task = json.loads((work / TASK).read_text())
         change(task)
+        if self.activity_model is not None:
+            task["DBPath"] = self.add_activity_model(project)
         (work / TASK).write_text(json.dumps(task, indent=1))
         run = subprocess.run([GEMFITS, "-run", "1", "./" + TASK], cwd=work, text=True,
                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=600)
@@ -95,8 +128,12 @@ class GemFitsTest(unittest.TestCase):
         def full_change(task):
             nested_only(task)
             change(task)
+        return self.numbers(self.run_ok(full_change) / "fit-inverse-results.csv")
+
+    def numbers(self, path):
+        """All numbers of a CSV file."""
         values = []
-        for row in read_csv(self.run_ok(full_change) / "fit-inverse-results.csv")[1:]:
+        for row in read_csv(path)[1:]:
             for cell in row:
                 try:
                     values.append(float(cell))
@@ -105,9 +142,9 @@ class GemFitsTest(unittest.TestCase):
         self.assertGreater(len(values), 50)
         return values
 
-    @staticmethod
-    def max_difference(a, b):
-        assert len(a) == len(b)
+    def max_difference(self, a, b):
+        self.assertEqual(len(a), len(b))
+        self.assertTrue(all(map(math.isfinite, a + b)), "a result is not a finite number")
         return max(abs(x - y) for x, y in zip(a, b))
 
     # --- G0 at T,P other than 25 C, 1 bar
@@ -144,9 +181,13 @@ class GemFitsTest(unittest.TestCase):
         # the old value of the source must give another result, else the test shows nothing
         self.assertGreater(self.max_difference(result, self.nested(fixed(0))), 1e-6)
 
-    def test_value_of_the_experiment_replaces_a_linked_value(self):
-        result = self.nested(lambda t: link(t, "aq_gen[0|1]", "aq_gen[0|0]", 100))
-        self.assertLess(self.max_difference(result, self.nested(lambda t: None)), 1e-8)
+    def test_linked_value_replaces_the_value_of_the_major_salt(self):
+        # NaCl gives b_gamma = 0.064 and a0 = 3.72 = 58.125 x 0.064
+        salt = self.nested(lambda t: None)
+        same = self.nested(lambda t: link(t, "aq_gen[0|1]", "aq_gen[0|0]", 58.125))
+        other = self.nested(lambda t: link(t, "aq_gen[0|1]", "aq_gen[0|0]", 100))
+        self.assertLess(self.max_difference(salt, same), 1e-8)
+        self.assertGreater(self.max_difference(salt, other), 1e-6)
 
     def test_parameter_at_a_wrong_position_stops_the_run(self):
         def swap(task):
@@ -157,6 +198,55 @@ class GemFitsTest(unittest.TestCase):
         code, text, _ = self.run_task(swap)
         self.assertNotEqual(code, 0)
         self.assertIn("is at the position of", text)
+
+    # --- Tasks with only nested functions
+
+    def test_nested_ph_titration_without_ofun(self):
+        rows = read_csv(self.run_ok(nested_with_titration) / "fit-inverse-results.csv")
+        measured, computed = rows[0].index("measured"), rows[0].index("computed")
+        rows = [r for r in rows[1:] if len(r) > computed and r[2] == "pH"]
+        self.assertGreater(len(rows), 50)
+        self.assertLess(self.max_difference([float(r[measured]) for r in rows], [float(r[computed]) for r in rows]), 0.01)
+
+    # --- Values of the activity model that are given with the experiment (activity_model)
+    # They replace fitted and linked values in all tasks.
+
+    def constant_b_gamma(self, change):
+        """b_gamma does not change with T, so the value of [0|0] is used directly."""
+        def full_change(task):
+            pmc(task)["aq_gen[1|0]"]["IV"] = 0
+            change(task)
+        return full_change
+
+    @unittest.skipUnless(EJDB_RECORDS, "EJDB_RECORDS is not set")
+    def test_experiment_replaces_a_fitted_value(self):
+        def fitted(value):
+            def change(task):
+                task["OptSet"]["DoWhat"] = 2  # no sensitivities: the fitted value has no effect here
+                pmc(task)["aq_gen[0|0]"].update(PType="F", IV=value, LB=0.001, UB=1)
+            return self.constant_b_gamma(change)
+        self.activity_model = {"b_gamma": 0.2}
+        a, b = self.log_al(fitted(0.05)), self.log_al(fitted(0.2))
+        self.assertLess(self.max_difference(a, b), 1e-8)
+        self.activity_model = {"b_gamma": 0.05}
+        self.assertGreater(self.max_difference(a, self.log_al(fitted(0.05))), 1e-4)
+
+    @unittest.skipUnless(EJDB_RECORDS, "EJDB_RECORDS is not set")
+    def test_experiment_replaces_a_linked_value(self):
+        linked = self.constant_b_gamma(lambda t: link(t, "aq_gen[0|1]", "aq_gen[0|0]", 100))
+        fixed = self.constant_b_gamma(lambda t: None)
+        for run in (self.log_al, self.nested):
+            with self.subTest(run=run.__name__):
+                # the linked a0 follows the b_gamma of the experiment
+                self.activity_model = {"b_gamma": 0.05}
+                follows = run(linked)
+                self.activity_model = {"b_gamma": 0.05, "a0": 5}
+                self.assertLess(self.max_difference(follows, run(fixed)), 1e-8)
+                # the a0 of the experiment replaces the linked a0
+                self.activity_model = {"b_gamma": 0.05, "a0": 3}
+                wins = run(linked)
+                self.assertLess(self.max_difference(wins, run(fixed)), 1e-8)
+                self.assertGreater(self.max_difference(wins, follows), 1e-6)
 
 
 if __name__ == "__main__":

@@ -29,7 +29,6 @@
 
 #include <cmath>
 #include <iomanip>
-#include <map>
 #include <memory>
 #include <string>
 #include "gemsfit_task.h"
@@ -191,6 +190,8 @@ void TGfitTask::run_optim()
     {
         if (Opti->h_optNF) // if nested function
         {
+            // CHECK NESTED pH to use acid or base
+            nestedpH ();
             std::string old = Tfun->type;               // storing the old type of target function
             Tfun->type = "abs_dif";                // seeting the target function to simple abslute difference
             nestedfun(this);                             // optimizing the nested functions
@@ -736,77 +737,53 @@ void TGfitTask::setnodes()
             // major salts interation parameters
             if (sMod.compare(0,1,"H") == 0)
             {
-                // values of this experiment (or of its major salt), by PMc index
-                std::map<long int, double> expPMc;
-                auto setExpPMc = [&](double value, long int ndx) {
-                    NodT[n]->Set_PMc(value, ndx);
-                    expPMc[ndx] = value;
-                };
-
-                for (size_t p = 0; p <experiments[n]->expphases.size(); p++)
-                {
-                    if (experiments[n]->expphases[p]->phactmod.isActMod)
-                    {
+                for (const auto& phase : experiments[n]->expphases)
+                    if (phase->phactmod.isActMod)
                         isSetActMod = true;
-                        // setting activity model paramters
-                        if (experiments[n]->expphases[p]->phactmod.b_gamma !=-1.0)
-                            setExpPMc(experiments[n]->expphases[p]->phactmod.b_gamma, 0 );
-                        if (experiments[n]->expphases[p]->phactmod.a0 !=-1.0)
-                            setExpPMc(experiments[n]->expphases[p]->phactmod.a0, 1 );
-                        if (experiments[n]->expphases[p]->phactmod.gammaN !=-1.0)
-                            setExpPMc(experiments[n]->expphases[p]->phactmod.gammaN, 2 );
-                        if (experiments[n]->expphases[p]->phactmod.gammaW !=-1.0)
-                            setExpPMc(experiments[n]->expphases[p]->phactmod.gammaW, 3 );
-                        if (experiments[n]->expphases[p]->phactmod.b_gammaT !="")
-                            setExpPMc(get_b_gammaT(experiments[n]->expphases[p]->phactmod.b_gammaT), 4 );
-                    }
-                }
 
                 if (!isSetActMod) {
                     if (majorsalt == "NaCl")   {
-                        setExpPMc(0.064, 0 );
-                        setExpPMc(3.72, 1 );
-                        setExpPMc(1, 4 );
+                        NodT[n]->Set_PMc(0.064, 0 );
+                        NodT[n]->Set_PMc(3.72, 1 );
+                        NodT[n]->Set_PMc(1, 4 );
                     }
                     else if (majorsalt == "KCl") {
-                        setExpPMc(0.025, 0 );
-                        setExpPMc(4.08, 1 );
-                        setExpPMc(2, 4 );
+                        NodT[n]->Set_PMc(0.025, 0 );
+                        NodT[n]->Set_PMc(4.08, 1 );
+                        NodT[n]->Set_PMc(2, 4 );
                     }
                     else if (majorsalt == "NaOH")  {
-                        setExpPMc(0.098, 0 );
-                        setExpPMc(3.31, 1 );
-                        setExpPMc(3, 4 );
+                        NodT[n]->Set_PMc(0.098, 0 );
+                        NodT[n]->Set_PMc(3.31, 1 );
+                        NodT[n]->Set_PMc(3, 4 );
                     }
                     else if (majorsalt == "KOH") {
-                        setExpPMc(0.123, 0 ); // b_gamma
-                        setExpPMc(3.67, 1 ); // a0
-                        setExpPMc(4, 4 ); // T function
+                        NodT[n]->Set_PMc(0.123, 0 ); // b_gamma
+                        NodT[n]->Set_PMc(3.67, 1 ); // a0
+                        NodT[n]->Set_PMc(4, 4 ); // T function
                     }
                     else if (majorsalt == "CaCl2")  {
-                        setExpPMc(0.077, 0 );
-                        setExpPMc(4.32, 1 );
-                        setExpPMc(0, 4 );
+                        NodT[n]->Set_PMc(0.077, 0 );
+                        NodT[n]->Set_PMc(4.32, 1 );
+                        NodT[n]->Set_PMc(0, 4 );
                     }
                     else if (majorsalt == "MgCl2")  {
-                        setExpPMc(0.106, 0 );
-                        setExpPMc(4.11, 1 );
-                        setExpPMc(0, 4 );
+                        NodT[n]->Set_PMc(0.106, 0 );
+                        NodT[n]->Set_PMc(4.11, 1 );
+                        NodT[n]->Set_PMc(0, 4 );
                     } /*else // default NaCl
             {
-                setExpPMc(0.064, 0 );
-                setExpPMc(3.72, 1 );
-                setExpPMc(1, 4 );
+                NodT[n]->Set_PMc(0.064, 0 );
+                NodT[n]->Set_PMc(3.72, 1 );
+                NodT[n]->Set_PMc(1, 4 );
             }*/
                 }
 
-                // Linked parameters follow the values of the experiment.
-                // A coefficient that the experiment sets keeps the value of the experiment.
+                // Linked parameters use the values of the major salt
                 for (auto& param : Opti->optParam)
                     if (param->Get_optType() == "PMc")
                         param->Adjust_Lparam(NodT[n].get(), 0);
-                for (const auto& [ndx, value] : expPMc)
-                    NodT[n]->Set_PMc(value, ndx);
+                set_activity_model(n);
             }
         }
 
@@ -1043,6 +1020,47 @@ void TGfitTask::setnodes()
 
     for (auto& param : Opti->optParam)
         param->Keep_Lparam(NodT[0].get());
+}
+
+// Sets the activity model values that are given with the experiment.
+// They replace fitted, linked and fixed interaction parameters. Linked parameters follow them.
+void TGfitTask::set_activity_model(int n)
+{
+    TNode* node = NodT[n].get();
+    std::string sMod;
+    node->Get_sMod(0, sMod);
+    if (sMod.compare(0,1,"H") != 0) // HKF models only
+        return;
+
+    auto setValues = [&]()
+    {
+        bool isSet = false;
+        for (const auto& phase : experiments[n]->expphases)
+        {
+            const auto& model = phase->phactmod;
+            if (!model.isActMod)
+                continue;
+            isSet = true;
+            if (model.b_gamma != -1.0)
+                node->Set_PMc(model.b_gamma, 0);
+            if (model.a0 != -1.0)
+                node->Set_PMc(model.a0, 1);
+            if (model.gammaN != -1.0)
+                node->Set_PMc(model.gammaN, 2);
+            if (model.gammaW != -1.0)
+                node->Set_PMc(model.gammaW, 3);
+            if (model.b_gammaT != "")
+                node->Set_PMc(get_b_gammaT(model.b_gammaT), 4);
+        }
+        return isSet;
+    };
+
+    if (!setValues())
+        return;
+    for (auto& param : Opti->optParam)
+        if (param->Get_optType() == "PMc")
+            param->Adjust_Lparam(node, 0);
+    setValues(); // a linked parameter can be at the same place
 }
 
 void TGfitTask::get_DataLogK()
