@@ -745,6 +745,9 @@ void statistics::sensitivity_correlation( std::vector<double> &optv_, TGfitTask*
         arma::vec Parameter_t_Statistic = arma::zeros<arma::vec>( (int) optv_.size(), 1 );
 
 
+        std::vector<arma::uword> active;  // fitted parameters that change the results
+        std::string no_effect;            // names of the other fitted parameters
+
         double delta = perturbator;
         for( i=0; i< optv_.size(); i++ )
         {
@@ -768,6 +771,17 @@ void statistics::sensitivity_correlation( std::vector<double> &optv_, TGfitTask*
 //            gems3k_wrap( residual_sys, opt_scan, gfittask );
 //std::cout<<"residual_sys = "<<residual_sys<<std::endl;
             computed_lo = gfittask->computed_values_v;
+
+            // A smaller relative change of all results is noise of the solver (measured: 3e-11 with pH titration)
+            const double min_change = 1e-9;
+            bool has_effect = false;
+            for( k=0; k< len_meas; k++ )
+                if( !( fabs( computed_up[k] - computed_lo[k] ) <= min_change * fabs( computed_up[k] ) ) )
+                    has_effect = true;
+            if( has_effect )
+                active.push_back( i );
+            else
+                no_effect += " " + fitparam[i]->Pname;
 
             for( k=0; k< len_meas; k++ )
             {
@@ -918,7 +932,25 @@ void statistics::sensitivity_correlation( std::vector<double> &optv_, TGfitTask*
 //        FisherMatrix.print("Fisher Matrix:");
 
         // Compute variance-covariance matrix
-        arma::mat VarCovarMatrix = error_variance * arma::inv( FisherMatrix);
+        // Only for the parameters with an effect on the results; the others make the matrix singular
+        arma::mat VarCovarMatrix( optv_.size(), optv_.size() );
+        VarCovarMatrix.fill( arma::datum::nan );  // not calculated
+        std::string message;
+        if( !no_effect.empty() )
+            message = "Warning: fitted parameters without effect on the results, no correlation coefficients:" + no_effect + "\n";
+        if( !active.empty() )
+        {
+            const arma::uvec index( active );
+            const arma::mat ActiveFisher = FisherMatrix.submat( index, index );
+            arma::mat Inverse;
+            if( arma::inv( Inverse, ActiveFisher ) )
+                VarCovarMatrix.submat( index, index ) = error_variance * Inverse;
+            else
+                message += "Warning: singular matrix, the correlation coefficients are not calculated. "
+                           "Fitted parameters depend on each other.\n";
+        }
+        std::cout << message;
+        gpf->flog << message;
 ///*        if (gfittask->Tfun->weight == "inverr2")
 //        {
 //            VarCovarMatrix = error_variance * arma::inv( FisherMatrix, false );
@@ -1514,7 +1546,9 @@ void statistics::print_param(int prec)
         {
            if (fitparam[i]->Pfittype == "F")
            {
-               if (fitparam[i]->correl[j] !=0)
+               if (std::isnan(fitparam[i]->correl[j]))
+                   gpf->fparam << ",";  // not calculated
+               else if (fitparam[i]->correl[j] !=0)
                {
                    gpf->fparam << std::setprecision(4)<< fitparam[i]->correl[j] << ",";
                } else
