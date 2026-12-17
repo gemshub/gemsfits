@@ -8,7 +8,7 @@ ctest --output-on-failure
 
 | File | What it tests |
 |---|---|
-| `test_gemfits.py` | Runs `gem-fits` on changed copies of the example `Resources/projects/Aqueous-Al`: G0 at T other than 25 C, linked interaction parameters, order of the interaction parameters, activity model values of the experiments, nested functions |
+| `test_gemfits.py` | Runs `gem-fits` on changed copies of the example `Resources/projects/Aqueous-Al`: G0 at T other than 25 C, linked interaction parameters, order of the interaction parameters, activity model values of the experiments, nested functions, statistics |
 | `ejdb_records.cpp` | Helper program: reads and writes the records of an EJDB database |
 | `test_qmake.py` | The ThermoFun folder that the qmake project files find. It is skipped if `qmake` is not found |
 

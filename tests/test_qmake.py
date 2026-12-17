@@ -68,6 +68,8 @@ class QmakeTest(unittest.TestCase):
         (self.build / "link").symlink_to(folder)
         for project in PROJECTS:
             with self.subTest(project=project):
+                for file in self.build.glob("Makefile*"):
+                    file.unlink()  # of the project before
                 self.assertEqual(self.thermofun_folder(project, "THERMOFUN_PREFIX=link"), str(folder))
                 flags = [line for file in self.build.glob("Makefile*") for line in file.read_text().splitlines()
                          if line.startswith("LFLAGS")]

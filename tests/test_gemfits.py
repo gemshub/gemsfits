@@ -25,6 +25,16 @@ def read_csv(path):
         return list(csv.reader(f))
 
 
+def dump_records(db):
+    text = subprocess.run([EJDB_RECORDS, "dump", str(db), "experiments"], check=True, stdout=subprocess.PIPE).stdout
+    return [json.loads(line) for line in text.decode("utf-8").split("\n") if line]
+
+
+def put_records(db, records):
+    text = "".join(json.dumps(r) + "\n" for r in records)
+    subprocess.run([EJDB_RECORDS, "put", str(db), "experiments"], check=True, input=text.encode("utf-8"))
+
+
 def set_g0(task, species, value):
     for phase in task["ParToOpt"]:
         for entry in phase["G0"]:
@@ -63,6 +73,21 @@ def nested_only(task):
         {"ICN": "H", "PType": "L", "NFndx": 0, "IV": 44.5, "LICs": ["Cl"], "LCoef": [1]}]}
 
 
+@unittest.skipUnless(EJDB_RECORDS, "EJDB_RECORDS is not set")
+class EjdbRecordsTest(unittest.TestCase):
+
+    def test_records_do_not_change(self):
+        record = {"small": 1e-7, "tenth": 0.1, "digits": 1.2345678901234567, "large": -1.5e+30, "whole": 5.0, "int": 7,
+                  "text": 'a "quoted" \\ text\nline 2, 25 \u00b0C', "flag": True, "none": None,
+                  "list": [1e-12, {"x": 2.5}], "empty": []}
+        with tempfile.TemporaryDirectory(prefix="gemfits-test-") as tmp:
+            put_records(Path(tmp) / "db", [record])
+            (result,) = dump_records(Path(tmp) / "db")
+        result.pop("_id")
+        self.assertEqual(result, record)
+        self.assertIsInstance(result["whole"], float)
+
+
 @unittest.skipUnless(GEMFITS, "GEMFITS is not set")
 class GemFitsTest(unittest.TestCase):
 
@@ -71,13 +96,7 @@ class GemFitsTest(unittest.TestCase):
     def add_activity_model(self, project):
         """Writes a database that has the activity model values in each experiment."""
         db = project / "EJDB" / "bhm"
-        text = subprocess.run([EJDB_RECORDS, "dump", str(db), "experiments"], check=True, text=True,
-                              stdout=subprocess.PIPE).stdout
-        decoder, records, start = json.JSONDecoder(strict=False), [], 0
-        while text[start:].strip():
-            start += len(text[start:]) - len(text[start:].lstrip())
-            record, start = decoder.raw_decode(text, start)
-            records.append(record)
+        records = dump_records(db)
         self.assertGreater(len(records), 50)
         for record in records:
             record.pop("_id", None)
@@ -85,8 +104,7 @@ class GemFitsTest(unittest.TestCase):
             self.assertEqual(len(phases), 1)
             phases[0]["activity_model"] = self.activity_model
         new = project / "EJDB" / "changed"
-        subprocess.run([EJDB_RECORDS, "put", str(new), "experiments"], check=True, text=True,
-                       input="".join(json.dumps(r) + "\n" for r in records))
+        put_records(new, records)
         return "../EJDB/changed"
 
     def run_task(self, change):
@@ -247,6 +265,37 @@ class GemFitsTest(unittest.TestCase):
                 wins = run(linked)
                 self.assertLess(self.max_difference(wins, run(fixed)), 1e-8)
                 self.assertGreater(self.max_difference(wins, follows), 1e-6)
+
+    # --- Statistics
+
+    def correlations(self, change):
+        """Runs with statistics; returns the screen text and the correlation coefficients of the fitted parameters."""
+        def full_change(task):
+            evaluate_once(task)
+            change(task)
+        code, text, output = self.run_task(full_change)
+        self.assertEqual(code, 0, text[-2000:])
+        self.assertGreater(len(read_csv(output / "fit-results.csv")), 50)
+        rows = read_csv(output / "fit-params.csv")
+        columns = [i for i, name in enumerate(rows[0]) if name.startswith("correl.coef.")]
+        return text, {r[2]: [r[i] for i in columns] for r in rows[1:] if r[0] == "F"}
+
+    @unittest.skipUnless(EJDB_RECORDS, "EJDB_RECORDS is not set")
+    def test_fitted_parameter_without_effect(self):
+        def b_gamma(ptype):
+            def change(task):
+                pmc(task)["aq_gen[0|0]"].update(PType=ptype, IV=0.05, LB=0.001, UB=1)
+            return self.constant_b_gamma(change)
+        self.activity_model = {"b_gamma": 0.2}  # replaces the fitted value
+        _, without = self.correlations(b_gamma("S"))
+        text, result = self.correlations(b_gamma("F"))
+        self.assertRegex(text, r"without effect on the results.*aq_gen\[0\|0\]")
+        self.assertEqual(set(result.pop("aq_gen[0|0]")), {""})
+        # the coefficients of the other parameters are the same as without this parameter
+        self.assertEqual(len(result), 4)
+        for name, row in result.items():
+            self.assertEqual(row[-1], "")
+            self.assertLess(self.max_difference([float(v) for v in row[:-1]], [float(v) for v in without[name]]), 1e-3)
 
 
 if __name__ == "__main__":
